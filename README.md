@@ -29,51 +29,144 @@ This repo is my playground and knowledge base for building modern agentic AI app
 
 ### Agentic AI Course
 #### Core Concepts
-- Agent: LLM + Tools + Memory + (optional) Planner
-- Agentic AI: orchestrated workflows of one or multiple agents that plan, reflect, and act autonomously toward high-level goals
-- Agent types: single-agent, multi-agent
-- Execution modes: synchronous (step-by-step), asynchronous (parallel tasks)
-- Tool types: API calls, LLM calls, code execution, search, retrieval
-  - GET requests: retrieve information (e.g., weather, prices, loading external content)
-  - POST requests: send or create data (e.g., posting tweets, uploading photos, sending emails)
-- Memory types: short-term, long-term
-- Guardrails: defense mechanisms to limit bad actions, enforce rules, and keep the agent safe and reliable
-- Feedback loops: self-critique, reflection, and refinement steps
-- Agentic workflows: thought-action-observation loops
-- Orchestration layer: the controller coordinating multiple agents, tools, and memory
+- **Agent:** LLM + Tools + Memory + (optional) Planner
+- **Agentic AI:** orchestrated workflows of one or multiple agents that plan, reflect, and act autonomously toward high-level goals
+- **Degrees of autonomy:** workflows where the LLM uses fewer tools have higher autonomy, while tool-dependent workflows have lower autonomy
+- **Execution modes:** sequential, parallelel
+- **Task decomposition:** break complex tasks into smaller steps using reusable building blocks:
+  - Models: LLMs and other AI models
+  - Tools: APIs, web search, RAG, databases, code execution, etc
+- **Tool types:** 
+  - GET requests: retrieve information, e.g. weather, prices, external content
+  - POST requests: send or create data, e.g. send emails, store files, publish content
+- **Memory:**
+  - Short-term memory: information needed during the current task
+  - Long-term memory: information retained across tasks or sessions
+- **Guardrails:** mechanisms that constrain agent behavior, enforce rules, and prevent unsafe or invalid actions
+- **Feedback loops:** use self-critique, external feedback, tool results, or new knowledge to improve an output
+- - **Model selection:** 
+  - Different steps can use different models
+  - Use stronger models for difficult reasoning and smaller models for simpler tasks when appropriate
+  - Libraries such as `aisuite` can make it easier to experiment with different LLM providers/models
 
 #### Design Patterns
-- Reflection (e.g., coder agent-critic agent) 
-- Tool use via JSON schema  
-- Planning (code-based is better than LLM-based)
-- Multi-agent collaboration  
+- **Reflection**
+  - Generate an initial output
+  - Ask the same or another LLM to critique it
+  - Improve the output using the feedback
+  - Reflection can also use external feedback such as web search results, tools, known bugs, or documented errors
+  - Reflection prompts should explicitly state: what to check, which criteria to use, and clearly indicate reflection action
+  - A reasoning model can be useful for the reflection step
+- **Tool use**
+  - Give the LLM access to external capabilities through structured tool definitions
+  - Prefer structured inputs/outputs such as JSON schemas
+  - Tools can provide information or perform actions
+- **Planning**
+  - Let an LLM determine the sequence of actions required to accomplish a task (inspired by HuggingGPT paper)
+  - Represent plans as structured data, preferably JSON rather than free-form Markdown
+  - Planning can be implemented with:
+    - A dedicated planner LLM
+    - Code-based workflows
+    - A combination of both
+  - Code-based planning provides more deterministic control when the workflow is known
+- **Multi-agent collaboration**
+  - Divide a complex task among specialized agents
+  - Common communication patterns:
+    - Linear: `Agent A → Agent B → Agent C`
+    - Hierarchical: manager → specialized agents
+    - Deep hierarchical: multiple levels of managers and workers
+    - All-to-all: all agents communicate with multiple each other agents
+  - A planner can dynamically determine which agents should run and in what order
 
 #### Evaluation
-- Objective code tests  
-- Subjective LLM-as-judge (rubric, ideal answers)
-- Human feedback (surveys, A/B testing)
-- End-to-end evaluation  
-- Component-level evaluation  
-- Error analysis to improve latency, cost, accuracy (=quality and correctness) 
+- **Why evaluate:** agentic systems contain multiple components and failure points, so evaluating only the final answer is often insufficient. 2 types: objective and subjective
+- **Objective evaluation:** use code 
+  - Exact match: `prediction == ground_truth` when a ground-truth answer exists
+  - Threshold-based metrics: `prediction >= threshold` or `prediction <= threshold` when a ground-truth answer does not exist
+- **Subjective evaluation:** use an LLM (same or different) as a judge when correctness is difficult to measure directly
+  - Rubric-based evaluation with `0/1` criteria
+  - Ideal-answer comparison
+- **Evaluation by ground truth:**
+  - Ground truth available → compare against expected results
+  - No ground truth → use rubrics, LLM judges, or human evaluation
+- **Evaluation scope:**
+  - End-to-end evaluation: evaluate the complete agentic workflow
+  - Component-level evaluation: evaluate individual agents, tools, prompts, or workflow steps
+- **Trace analysis:** examine inputs/outputs, traces, and spans to identify how the system behaves and where failures occur
+- **Error analysis:**
+  - Collect failed examples
+  - Identify where and why the failure occurred
+  - Categorize recurring errors
+- **Improving performance:**
+  - Improve prompts
+  - Change or combine models
+  - Improve task decomposition
+  - Add better tools or external knowledge
+  - Modify the workflow or agent architecture 
+  - Fine-tune when appropriate
 
 #### Development Process Summary 
-- build end-to-end agentic workflow 
-- examine outputs and traces 
-- build evals and compute metrics 
-- perform error analysis 
-- build component-level evals 
-- improve individual components
+1. **Build** a simple end-to-end agentic workflow (quick and dirty implementation)
+2. **Run** the workflow on a small initial evaluation set, e.g. 10 examples
+3. **Examine outputs and traces** to understand how the system behaves
+4. **Build evaluations** for both the complete workflow and its components
+5. **Compute metrics** such as correctness, latency, cost, task-specific quality, etc
+6. **Perform error analysis** on failed cases
+7. **Identify the responsible component** or failure mode
+8. **Improve** prompts, models, tools, decomposition, or workflow design
+9. **Re-run the evaluations**
+10. **Add edge cases** to the evaluation set
+11. **Repeat the build → run → evaluate → fix loop**
+
+> Start with a small evaluation set, learn from failures, and continuously expand the eval set with new edge cases.
 
 #### Examples
-- Invoice processing  
-- Essay: search → draft → revise  
-- Sales visualization with code critic  
-- SQL/chart/essay generation (with reflection) 
-- Research agent  
-- Marketing team (copywriter, SEO specialist, social media manager)
-- Customer service agent 
-- Email agent
+- **Essay writer**
+  - User topic → research with/without web search tool → first draft → human review → revision
+  - Can be extended into a research workflow with parallel search agents
+- **Research agent**
+  - Web search + arXiv search → synthesize findings → writer → editor → final Markdown report
+  - Specialized research agents can be designed for a specific domain or topic
+- **Invoice processing**
+  - PDF → extract/understand information with an LLM → update database
+- **Customer email agent**
+  - Extract key information → find relevant customer records → draft response → request human review
+- **Customer service agent**
+  - User query → planner agent → specialized steps such as: retrieve item description, check inventory, retrieve price, generate response
+  - The planner decides the sequence of actions and the tools usage, using 3-4 agents
+- **Chart generation with reflection**
+  - CSV → LLM generates Python → execute code → chart → LLM critiques chart → modify code → execute again
+  - The generator and critic can use the same or different models
+- Sales visualization with code critic
+- **Dataset / SQL agent**
+  - User question → generate SQL → reflect/critique SQL → execute query → generate final answer
+- **Email/calendar assistant**
+  - Understand request → inspect calendar → find available times → create/delete appointment → generate response
+  - Can use a planner or a fixed sequence of specialized LLM calls
+- **Instagram marketing assistant**
+  - Image + user request → LLM → marketing copy/content asset
+- **Database question answering**
+  - User query → planning → code/SQL execution → retrieve results → generate answer
+- **Agentic marketing team**
+  - Specialized agents: Researcher, Graphic designer, Writer
+  - Linear workflow: `Researcher → Designer → Writer`
+  - Planner-based workflow: Marketing manager/planner dynamically decides which agents to use and in what order
 
+#### Key Takeaways
+- Agentic AI is primarily about **orchestrating models, tools, memory, and workflows**, not simply using a more capable LLM
+- Start with the **simplest workflow** that solves the task
+- Use **parallelization** when tasks are independent and latency matters
+- Use **planning** when the sequence of actions cannot be easily hard-coded
+- Use **reflection** when errors can be detected and corrected
+- Use **multiple specialized agents** when decomposition genuinely improves the system
+- Prefer **structured interfaces**, especially JSON schemas, between components
+- Build evaluations early and improve the system through an iterative **build → run → evaluate → fix** loop
+- Track **accuracy, latency, cost, and task-specific quality**
+- Keep a personal evaluation set and continuously add difficult edge cases
+
+#### Course Repository
+- [agentic-ai-public](https://github.com/https-deeplearning-ai/agentic-ai-public)
+  
 ---
 
 ### Prompt Engineering for LLMs
