@@ -92,14 +92,15 @@ This repo is my playground and knowledge base for building modern agentic AI app
 - **Evaluation scope:**
   - End-to-end evaluation: evaluate the complete agentic workflow
   - Component-level evaluation: evaluate individual agents, tools, prompts, or workflow steps
-- **Trace analysis:** examine inputs/outputs, traces, and spans to identify how the system behaves and where failures occur
+- **Trace analysis:**
+  - examine inputs/outputs, traces, and spans to identify how the system behaves and where failures occur
 - **Error analysis:**
   - Collect failed examples
   - Identify where and why the failure occurred
   - Categorize recurring errors
 - **Improving performance:**
   - Improve prompts
-  - Change or combine models
+  - Try (change or combine) different models
   - Improve task decomposition
   - Add better tools or external knowledge
   - Modify the workflow or agent architecture 
