@@ -31,7 +31,7 @@ This repo is my playground and knowledge base for building modern agentic AI app
 #### Core Concepts
 - **Agent:** LLM + Tools + Memory + (optional) Planner
 - **Agentic AI:** orchestrated workflows of one or multiple agents that plan, reflect, and act autonomously toward high-level goals
-- **Degrees of autonomy:** workflows where the LLM uses fewer tools have higher autonomy, while tool-dependent workflows have lower autonomy
+- **Degrees of autonomy:** low when we hard-code the steps, high when the LLM decides the steps and the tools
 - **Execution modes:** sequential, parallelel
 - **Task decomposition:** break complex tasks into smaller steps using reusable building blocks:
   - Models: LLMs and other AI models
