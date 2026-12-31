@@ -358,43 +358,214 @@ All components are combined into **Chains** defining thought-action-observation 
 ---
 
 ### RAG Course
-#### Why RAG?
-- Private data  
-- Real-time info  
-- Lower cost (computational and context size)
-- Better accuracy
-- Fewer hallucinations  
 
-#### RAG Components
-- Retriever: fetch relevant docs from knowledge base
-- (optional) Compressor: reduce doc size while retaining info
-- (optional) Evaluator: assess doc relevance/quality
-- Knowledge base: vector DB, SQL DB, NoSQL DB, file system, APIs
-- RAG system = Retriever + (optional) Compressor + (optional) Evaluator + knowledge base → relevant docs
-- Process: User query → RAG system → augmented prompt → LLM → answer
-- Types of RAG systems: simple RAG, RAG with compression, RAG with evaluation, agentic RAG
-#### Agentic RAG
-- prompt → Router LLM → [KB → Retriever → relevant docs → LLM evaluator] → augmented prompt → LLM + Citations → response
+#### Core Concepts
+- **RAG (Retrieval-Augmented Generation):** LLM + your data. The LLM answers using your documents, not only what it learned in training
+- **Components:**
+  - **Knowledge base:** our documents and data. It can be:
+    - Vector DB: text, search by meaning (the most common for RAG)
+    - Relational DB: tables with exact values, e.g. prices, orders, dates
+    - Other: files, APIs, the web
+  - **Retriever:** finds the most relevant documents (search + metadata filtering)
+  - **LLM:** writes the answer, based on these documents
+- **Process:**
+  - Indexing (before the questions): documents → chunks → embeddings → vector DB
+  - Answering (every question): prompt → retriever → relevant docs → augmented prompt → LLM → answer + sources 
+- **Why RAG:** LLMs do not know private, recent or very specific information. RAG gives it to them, with:
+  - Fewer hallucinations: the answer is based on real documents
+  - Easy updates: we change the documents, not the model
+  - Sources: we can check every answer
+  - **Why not put everything in the prompt?** It costs more, it is slower, and it may not fit in the context window (also, in long chats with many files, models can miss or forget details). RAG sends only the relevant text
+- **Trade-offs:** quality vs speed vs cost. Every extra step can improve the answer, but adds time and money
+- **Applications:**
+  - Code assistants: the knowledge base is your repository
+  - Company chatbots: manuals, policies, FAQs
+  - Specialized knowledge: legal and medical documents
+  - AI web search: the knowledge base is the internet
+  - Personal assistants: emails, messages, calendar, contacts
 
-#### Retrieval Methods 
-- Keyword search: TF-IDF, BM25  
-- Semantic search: embeddings  
-- Metadata filtering (not a search by itself)  
-- Hybrid search: (keyword search + filtering) + (semantic search + filtering) → combined results (RRF)
+#### Retriever
+- **Goal:** return the relevant documents and leave out the irrelevant ones
+- **Retriever = search + metadata filtering**
+- **Search methods:**
+  - **Keyword search:** finds the exact words of the prompt. Fast, good for names, codes and product numbers
+    - TF-IDF: a word counts more when it is frequent in the document and rare in the others
+    - BM25: improved TF-IDF, the standard today. Handles repeated words and long documents better
+  - **Semantic search:** finds similar meaning, even with different words. Slower, but more flexible
+    - An embedding model turns the text into vectors. Close vectors = similar meaning
+    - Similarity: cosine, dot product, Euclidean distance
+    - Use the same embedding model for the prompt and the documents
+- **Metadata filtering:** strict yes/no rules, e.g. date, author, department, access rights. Not a search, it only narrows the results
+- **Hybrid search:** all of them together, a strong default
+  - **Architecture:** prompt → [keyword search + filter] and [semantic search + filter] → RRF → top-k docs
+  - RRF (Reciprocal Rank Fusion): merges the two lists using the position of each doc, not its score
+  - Weights: e.g. 70% semantic, 30% keyword. More keyword when exact words matter
+  - Top-k: how many docs we return. Too few → we miss information, too many → noise and cost
+- **Evaluation:** we need test prompts with the correct documents (ground truth)
+  - **Search metrics:**
+    - Precision: relevant retrieved / total retrieved. Low when we return irrelevant docs
+    - Recall: relevant retrieved / total relevant. Low when we miss relevant docs. The most used
+    - Example: 10 relevant docs exist, we return 12, and 8 are relevant → precision 8/12 = 67%, recall 8/10 = 80%
+    - MAP@K: are the relevant docs high in the list?
+    - MRR: how high is the first relevant doc, on average? (Reciprocal Rank = 1 / its position)
+  - **Software metrics:** latency, throughput, memory, cost
+  - Returning more docs usually raises recall but lowers precision
+  - Measure after every change, to see if it really helps
 
-#### Retriever Evaluation
-- Precision, recall  
-- Top-k, mAP, MRR
+#### Vector Databases and Better Retrieval
+- **Vector database:** stores vectors and finds the closest ones fast, even among millions
+  - Workflow: create a collection → load the chunks → create vectors and index → search
+  - Examples: Weaviate, Chroma, Qdrant, Pinecone, PostgreSQL + pgvector
+- **Vector search:**
+  - KNN: compares the prompt with every vector. Exact, but slow with many documents
+  - ANN: checks only some of the vectors. Much faster, but may miss the best match
+  - HNSW: the most common ANN index. A graph with layers: big jumps at the top, small steps at the bottom
+- **Techniques to improve retrieval:** start with good chunking, then add the others one by one
+  - **Chunking (before indexing):** split the documents into smaller pieces
+    - Why: one vector for a whole book is too general, and big texts fill the context window
+    - Size: too big → many topics in one vector. Too small → the context is lost
+    - Overlap: neighboring chunks share some text (e.g. 10-20%), so ideas are not cut in the middle
+    - Chunking methods:
+      - Fixed size and recursive character splitting: simple, good defaults
+      - Semantic: starts a new chunk when the meaning changes
+      - LLM-based: an LLM decides where to split
+      - Context-aware: an LLM adds a short explanation to each chunk. A good first improvement
+  - **Query parsing (before the search):** improve the prompt of the user
+    - Query rewriting: an LLM makes the question clearer. Usually worth the cost
+    - Named entity recognition (NER): finds names, places and dates, to use them as filters
+    - HyDE: an LLM writes an imaginary answer, and we search for documents similar to it
+  - **Reranking (after the search):** the fast search returns many docs (e.g. 20-100), a better model scores them again, and we keep the best 5-10
+    - The scoring model is a cross-encoder or an LLM
+- **Three ways to compare a prompt with a document:**
+  - Bi-encoder: one vector for each, made separately. Fast, used for the first search
+  - Cross-encoder: reads both together. The best quality, but slow, so only for reranking
+  - ColBERT: one vector for each token. Almost as good as a cross-encoder and quite fast, but needs a lot of storage
 
-#### Retriever Optimizations
-- Query rewriting (prompt → llm query rewriter → optimized query → retriever → parser) 
-- Cross-encoder reranking (produce optimal doc order)
+#### LLMs and Answer Generation
+- **How it works:** the LLM predicts the next token again and again. It writes probable text, not always true text
+- **Sampling (how the next token is chosen):**
+  - Temperature: low → safe and factual, high → creative. For RAG, keep it low
+  - Top-k: choose only from the k most probable tokens
+  - Top-p: choose from the top tokens until their probabilities reach p (adapts to how sure the model is)
+  - Repetition penalty: repeats fewer words
+  - Logit bias: makes specific tokens more or less likely, e.g. block bad words
+- **Choosing an LLM:** quality, cost, speed, context window, training cutoff date
+- **Prompt techniques:**
+  - Template: system instructions + chat history + retrieved docs + question
+  - In-context learning: add examples of good answers. We can also retrieve them from old conversations
+  - Chain of thought: ask the LLM to think step by step
+  - Reasoning models: think by themselves. Better on hard questions, but slower and more expensive. Give them clear goals, not many examples
+  - Context pruning: keep only the last messages and the relevant docs
+- **Reducing hallucinations (no perfect solution):**
+  - RAG: "answer only from the documents, and say when the answer is not there"
+  - Citations: ask for the sources, but check them, because the LLM can invent them too
+  - Self-consistency: ask the same question many times and compare the answers. Expensive and not very reliable
+- **Evaluation (RAGAS, LLM as a judge):**
+  - Response relevancy: does it answer the question?
+  - Faithfulness: is every claim supported by the documents?
+  - User feedback (thumbs up/down) and A/B tests
+- **Agentic RAG:** many LLM calls, each with one task. 
+  - **Example:** prompt → router LLM (need to retrieve?)
+    - No → LLM → response
+    - Yes → retriever → relevant docs → evaluator LLM (good enough?)
+      - No → search again
+      - Yes → augmented prompt → LLM + citation LLM → response
+  - **Workflow types:**
+    - Sequential: prompt → parser LLM → rewriter LLM → citation LLM → response
+    - Conditional: prompt → router LLM → one path (retriever, LLM or another agent) → response
+    - Iterative: prompt → writer LLM ⇄ evaluator LLM (feedback, N times) → response
+    - Parallel: prompt → orchestrator → many LLMs at the same time → synthesizer → response
+- **RAG vs fine-tuning:** they can also work together
+  - RAG: adds knowledge. Best when the information is private or changes often
+  - Fine-tuning: changes how the model behaves. Best for one specific task or style
 
-#### Production
-- Latency, throughput  
-- Memory & compute usage 
-- Monitoring (Phoenix) output quality, retriever performance, system health, user satisfaction
-- Feedback loops for continuous improvement, cost management, security, privacy, versioning, testing and validation, deployment (blue/green, canary releases)
+#### RAG in Production
+- **Challenges:** more traffic, unpredictable questions, messy data (scans, images, no metadata), private information, and mistakes that cost money or reputation
+- **Observability (see what happens inside):**
+  - Trace: the full path of one question, step by step. Shows where the problem is
+  - Metrics over time: latency, throughput, tokens, errors, answer quality
+  - Experiments: A/B test every change, e.g. a new prompt or a reranker
+  - Platforms: Phoenix (by Arize) and LangSmith for LLM steps, Datadog and Grafana for the servers
+- **Evaluation:** check the whole system (is there a problem?) and each component (where is it?), using code (cheap), an LLM as a judge (in the middle) or people (expensive, but catch the most)
+- **Custom dataset:** save real questions, retrieved docs and answers
+  - Group them by topic to find the weak ones, e.g. refunds 92% correct, delays 58%
+  - Use them to test every new version
+- **Improvement loop:** observe real traffic → find failures → change one thing → test → repeat
+- **Trade-offs (quality vs cost vs speed):**
+  - Lower cost: smaller models, fewer docs, shorter prompts and answers, rarely used vectors on cheaper storage (costs come from LLMs and Vector DBs)
+  - Lower latency: caching, a router that skips steps, smaller models, remove steps that do not help. Most of the delay comes from the LLM calls
+  - Quantization: store the numbers of a model or vector with fewer bits (e.g. 16 → 8 or 4). Smaller, faster and cheaper, with a small loss of quality
+- **Security:**
+  - Login and access rights: each user finds only their own documents
+  - Separate data for each client
+  - Encrypt the text. Vectors can also reveal it, so protect them too
+  - Local models, when the data must not leave the company
+- **Multimodal RAG:** also searches images, slides and scanned PDFs. Needs an embedding model and an LLM that understand images, and much more storage
+
+#### Full RAG Process
+- **Indexing (before the questions, and when documents change):**
+    1. Load the documents and clean the text
+    2. Chunking: choose a method (fixed, recursive, semantic, LLM-based) and tune the size and overlap
+    3. (optional) Context: an LLM adds a short explanation to each chunk
+    4. Metadata: add source, page, date, category. Take them from the file, or let an LLM generate them
+    5. Embeddings for semantic search + keyword index (BM25) for keyword search
+    6. Save everything in the vector DB, with an HNSW index
+- **Answering (every question):**
+    1. (optional) Router: does the question need a search?
+    2. Query parsing: rewrite the question
+    3. Filters: an LLM or NER finds the metadata in the question, e.g. `{"department": "HR", "year": 2026}`
+    4. Hybrid search: [keyword search + filters] and [semantic search + filters] → RRF → one list
+    5. Reranking: score the top 20-100 docs again, keep the best 5-10
+    6. (optional) Evaluator: are the docs good enough? If not, search again
+    7. Augmented prompt: instructions + best docs + question
+    8. LLM: answer + sources
+- **Tuning:** use the evaluation metrics to choose chunk size, overlap, keyword/semantic weights and top-k
+
+#### Evaluation Summary
+- **Why evaluate:** a RAG has many parts, so checking only the final answer does not show which part failed
+- **Where (evaluation scope):**
+  - Component-level: evaluate the retriever and the LLM separately. Shows where the problem is
+  - End-to-end: evaluate the whole system. Shows if there is a problem
+- **How:**
+  - Retriever: compare with the correct documents (ground truth) → precision, recall, MAP@K, MRR
+  - LLM: use another LLM as a judge (RAGAS) → response relevancy, faithfulness, citation quality
+  - System: use code → latency, throughput, tokens, cost, and user feedback → thumbs up/down
+- **Error analysis:** collect the wrong answers and find which part failed:
+  - The right document was not found → fix the retriever (chunking, search, reranking)
+  - The document was found, but the answer is wrong → fix the prompt or the LLM
+  - The answer is not in our documents → add the missing document
+
+#### Development Process Summary
+1. Build a simple RAG end to end: recursive chunks + hybrid search + a clear prompt
+2. Write 10-20 real questions, with the correct documents and answers
+3. Measure the retriever first, then the answer, then speed and cost
+4. Look at the failed questions and find the weak component
+5. Change one thing: chunking, query rewriting, reranking, prompt or model
+6. Measure again, and keep the change only if it helps
+7. After the launch, add real user questions to the test set and repeat
+
+#### Key Takeaways
+- If the retriever misses the document, the LLM cannot fix it
+- Hybrid search + reranking is a strong setup for most projects
+- Start simple. Every extra step must prove that it helps
+- There is always a balance between quality, speed and cost
+- RAG reduces hallucinations, but does not remove them. Show the sources
+- For a few small files, a RAG is not needed
+
+#### Examples
+- **News assistant**
+  - Question → keyword, semantic or hybrid search in BBC news → (optional) reranking → LLM answers with recent news
+- **Chunking comparison**
+  - The Pro Git book → different chunk sizes → same questions. Big chunks were better for general questions, small ones for specific questions
+- **Clothing store chatbot**
+  - Question → router LLM: FAQ or product?
+  - **FAQ** → all the FAQs in the prompt → LLM → answer
+  - **Product** → LLM: technical or creative? (sets temperature and top-p) → LLM writes the metadata as JSON → filters → semantic search + filters → top 20 products → LLM → answer with product IDs
+- **Cheaper chatbot**
+  - The same chatbot with shorter prompts, only the relevant FAQs, and simple semantic search instead of LLM filters → far fewer tokens. Traced with Phoenix
+
+#### Course Link
+- [Retrieval Augmented Generation (RAG), DeepLearning.AI](https://www.deeplearning.ai/courses/retrieval-augmented-generation)
 
 ---
 
